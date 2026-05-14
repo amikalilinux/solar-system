@@ -1,0 +1,1613 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Solar System - Hand & Click Control</title>
+    <style>
+        :root {
+            --bg: #000008;
+            --panel-bg: rgba(10, 10, 30, 0.85);
+            --text: #e0e8ff;
+            --accent: #88aaff;
+            --gold: #ffcc55;
+        }
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            background: var(--bg);
+            overflow: hidden;
+            font-family: 'Segoe UI', 'Inter', system-ui, sans-serif;
+            height: 100vh;
+            width: 100vw;
+            cursor: grab;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            touch-action: none;
+        }
+        body:active {
+            cursor: grabbing;
+        }
+        body.pointer-cursor {
+            cursor: pointer;
+        }
+        body.grabbing {
+            cursor: grabbing;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            z-index: 1;
+        }
+        canvas {
+            display: block;
+        }
+
+        /* Vignette */
+        #vignette {
+            position: fixed;
+            inset: 0;
+            z-index: 2;
+            pointer-events: none;
+            background: radial-gradient(ellipse at center, transparent 50%, rgba(0, 0, 12, 0.7) 100%);
+            transition: opacity 0.8s ease;
+            opacity: 0.45;
+        }
+        #vignette.zoomed {
+            opacity: 0.8;
+        }
+
+        /* Top bar */
+        #top-bar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 10;
+            padding: 14px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            pointer-events: none;
+        }
+        #title {
+            font-size: 1.4rem;
+            font-weight: 300;
+            letter-spacing: 0.06em;
+            color: #fff;
+            text-shadow: 0 0 30px rgba(150, 180, 255, 0.5);
+        }
+        #hint {
+            font-size: 0.78rem;
+            color: rgba(255, 255, 255, 0.65);
+            letter-spacing: 0.03em;
+            transition: opacity 0.4s;
+        }
+
+        /* Control panel */
+        #control-panel {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 15;
+            background: var(--panel-bg);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 16px;
+            padding: 12px 20px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            flex-wrap: wrap;
+            justify-content: center;
+            pointer-events: auto;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+            transition: opacity 0.5s;
+        }
+        #control-panel label {
+            color: #ccd;
+            font-size: 0.7rem;
+            letter-spacing: 0.04em;
+            white-space: nowrap;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        #speed-slider {
+            width: 90px;
+            accent-color: var(--accent);
+            cursor: pointer;
+        }
+        #speed-value {
+            color: var(--gold);
+            font-weight: 600;
+            font-size: 0.8rem;
+            min-width: 28px;
+            text-align: center;
+        }
+        .ctrl-btn {
+            background: rgba(255, 255, 255, 0.07);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            color: #dde;
+            padding: 6px 12px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 0.7rem;
+            letter-spacing: 0.03em;
+            transition: all 0.3s;
+            white-space: nowrap;
+        }
+        .ctrl-btn:hover {
+            background: rgba(255, 255, 255, 0.16);
+            border-color: rgba(255, 255, 255, 0.45);
+            box-shadow: 0 0 14px rgba(130, 160, 255, 0.25);
+        }
+        .ctrl-btn.active {
+            background: rgba(100, 140, 255, 0.25);
+            border-color: var(--accent);
+            color: #fff;
+            box-shadow: 0 0 16px rgba(100, 140, 255, 0.35);
+        }
+
+        /* Info card */
+        #info-card {
+            position: fixed;
+            bottom: 110px;
+            left: 50%;
+            transform: translateX(-50%) translateY(130px);
+            z-index: 10;
+            background: var(--panel-bg);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 18px;
+            padding: 18px 26px;
+            color: #fff;
+            text-align: center;
+            min-width: 260px;
+            max-width: 90vw;
+            transition: transform 0.55s cubic-bezier(0.22, 0.61, 0.36, 1),
+                opacity 0.45s ease;
+            opacity: 0;
+            pointer-events: none;
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+        }
+        #info-card.visible {
+            transform: translateX(-50%) translateY(0);
+            opacity: 1;
+            pointer-events: auto;
+        }
+        #info-card h2 {
+            font-size: 1.3rem;
+            font-weight: 400;
+            letter-spacing: 0.04em;
+            margin: 0 0 4px;
+            background: linear-gradient(135deg, #fff, #bcc8ff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        #info-card .type-badge {
+            display: inline-block;
+            font-size: 0.65rem;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            padding: 3px 10px;
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            margin-bottom: 8px;
+            color: rgba(255, 255, 255, 0.75);
+        }
+        #info-card .moons-list {
+            font-size: 0.75rem;
+            color: rgba(255, 255, 255, 0.65);
+            margin-top: 4px;
+        }
+        #info-card .moons-list span {
+            display: inline-block;
+            margin: 2px 4px;
+            padding: 3px 9px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 10px;
+            font-size: 0.7rem;
+        }
+
+        /* Back button */
+        #back-btn {
+            position: fixed;
+            top: 16px;
+            right: 20px;
+            z-index: 20;
+            background: rgba(255, 255, 255, 0.06);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: #fff;
+            padding: 9px 16px;
+            border-radius: 22px;
+            cursor: pointer;
+            font-size: 0.8rem;
+            letter-spacing: 0.03em;
+            transition: all 0.4s ease;
+            opacity: 0;
+            pointer-events: none;
+            transform: translateY(-8px);
+        }
+        #back-btn.visible {
+            opacity: 1;
+            pointer-events: auto;
+            transform: translateY(0);
+        }
+        #back-btn:hover {
+            background: rgba(255, 255, 255, 0.16);
+            box-shadow: 0 0 20px rgba(140, 170, 255, 0.3);
+        }
+
+        /* Webcam preview */
+        #webcam-container {
+            position: fixed;
+            bottom: 110px;
+            right: 16px;
+            z-index: 25;
+            width: 140px;
+            height: 105px;
+            border-radius: 14px;
+            overflow: hidden;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            display: none;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+            background: #000;
+            pointer-events: none;
+        }
+        #webcam-container.active {
+            display: block;
+        }
+        #webcam-video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1);
+        }
+        #webcam-canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+        #hand-status {
+            position: fixed;
+            bottom: 220px;
+            right: 20px;
+            z-index: 26;
+            font-size: 0.7rem;
+            color: #aaccff;
+            letter-spacing: 0.04em;
+            display: none;
+            pointer-events: none;
+            text-shadow: 0 0 10px rgba(100, 150, 255, 0.6);
+        }
+        #hand-status.active {
+            display: block;
+        }
+
+        /* Responsive */
+        @media (max-width: 700px) {
+            #title {
+                font-size: 1.1rem;
+            }
+            #hint {
+                font-size: 0.65rem;
+                display: none;
+            }
+            #control-panel {
+                gap: 8px;
+                padding: 10px 14px;
+                border-radius: 12px;
+            }
+            #speed-slider {
+                width: 60px;
+            }
+            .ctrl-btn {
+                padding: 5px 9px;
+                font-size: 0.65rem;
+            }
+            #info-card {
+                bottom: 95px;
+                min-width: 200px;
+                padding: 14px 18px;
+            }
+            #webcam-container {
+                width: 100px;
+                height: 75px;
+                bottom: 95px;
+                right: 8px;
+            }
+            #hand-status {
+                bottom: 175px;
+                right: 10px;
+                font-size: 0.6rem;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+    <div id="vignette"></div>
+
+    <div id="top-bar">
+        <div id="title">☀ SOLAR SYSTEM</div>
+        <div id="hint">🖱 Drag to rotate | Scroll zoom | Click planet</div>
+    </div>
+
+    <button id="back-btn" aria-label="Back to overview">← Back</button>
+
+    <div id="control-panel">
+        <label>⚡ Speed <input type="range" id="speed-slider" min="0" max="5" step="0.1" value="1"><span id="speed-value">1×</span></label>
+        <button class="ctrl-btn active" id="btn-orbits" title="Toggle orbit lines">Orbits</button>
+        <button class="ctrl-btn" id="btn-labels" title="Toggle planet labels">Labels</button>
+        <button class="ctrl-btn" id="btn-hand" title="Enable hand gesture control via webcam">✋ Hand Control</button>
+        <button class="ctrl-btn" id="btn-reset" title="Reset view">↺ Reset</button>
+    </div>
+
+    <div id="info-card">
+        <h2 id="info-name"></h2>
+        <div class="type-badge" id="info-type"></div>
+        <div class="moons-list" id="info-moons"></div>
+    </div>
+
+    <div id="webcam-container">
+        <video id="webcam-video" autoplay playsinline muted></video>
+        <canvas id="webcam-canvas"></canvas>
+    </div>
+    <div id="hand-status">👋 Hand tracking active</div>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+            }
+        }
+    </script>
+
+    <!-- MediaPipe Hands -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3/camera_utils.js" crossorigin="anonymous">
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils@0.6/control_utils.js" crossorigin="anonymous">
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3/drawing_utils.js" crossorigin="anonymous">
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4/hands.js" crossorigin="anonymous">
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+
+        // ───────────────────────────────────
+        // DOM ELEMENTS
+        // ───────────────────────────────────
+        const container = document.getElementById('canvas-container');
+        const vignette = document.getElementById('vignette');
+        const infoCard = document.getElementById('info-card');
+        const infoName = document.getElementById('info-name');
+        const infoType = document.getElementById('info-type');
+        const infoMoons = document.getElementById('info-moons');
+        const backBtn = document.getElementById('back-btn');
+        const hintEl = document.getElementById('hint');
+        const speedSlider = document.getElementById('speed-slider');
+        const speedValue = document.getElementById('speed-value');
+        const btnOrbits = document.getElementById('btn-orbits');
+        const btnLabels = document.getElementById('btn-labels');
+        const btnHand = document.getElementById('btn-hand');
+        const btnReset = document.getElementById('btn-reset');
+        const webcamContainer = document.getElementById('webcam-container');
+        const webcamVideo = document.getElementById('webcam-video');
+        const webcamCanvas = document.getElementById('webcam-canvas');
+        const handStatus = document.getElementById('hand-status');
+
+        // ───────────────────────────────────
+        // GLOBAL STATE
+        // ───────────────────────────────────
+        const globalState = {
+            speedMultiplier: 1.0,
+            showOrbits: true,
+            showLabels: false,
+            handControlActive: false,
+            handData: { x: 0.5, y: 0.5, pinchDist: 0.15, isPinching: false, isFist: false, detected: false },
+            handSmoothX: 0.5,
+            handSmoothY: 0.5,
+            handSmoothPinch: 0.15,
+        };
+
+        // ───────────────────────────────────
+        // THREE.JS SETUP
+        // ───────────────────────────────────
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(52, container.clientWidth / container.clientHeight, 0.4, 500);
+        camera.position.set(0, 26, 52);
+        camera.lookAt(0, 0, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.15;
+        container.appendChild(renderer.domElement);
+
+        // ───────────────────────────────────
+        // LIGHTING
+        // ───────────────────────────────────
+        const ambientLight = new THREE.AmbientLight(0x111133, 0.5);
+        scene.add(ambientLight);
+        const sunLight = new THREE.PointLight(0xffffff, 75, 180, 0.7);
+        sunLight.position.set(0, 0, 0);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 1024;
+        sunLight.shadow.mapSize.height = 1024;
+        sunLight.shadow.camera.near = 0.3;
+        sunLight.shadow.camera.far = 180;
+        sunLight.shadow.bias = -0.00008;
+        scene.add(sunLight);
+        const sunLightWarm = new THREE.PointLight(0xffcc77, 28, 70, 0.85);
+        sunLightWarm.position.set(0, 0, 0);
+        scene.add(sunLightWarm);
+
+        // ───────────────────────────────────
+        // TEXTURE GENERATION
+        // ───────────────────────────────────
+        function createCanvasTexture(width, height, drawFn) {
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            drawFn(ctx, width, height);
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapU = THREE.RepeatWrapping;
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.minFilter = THREE.LinearMipmapLinearFilter;
+            tex.magFilter = THREE.LinearFilter;
+            tex.generateMipmaps = true;
+            return tex;
+        }
+
+        // Sun texture
+        const sunTex = createCanvasTexture(512, 256, (ctx, w, h) => {
+            const grad = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w * 0.72);
+            grad.addColorStop(0, '#fffff8');
+            grad.addColorStop(0.12, '#fffef0');
+            grad.addColorStop(0.28, '#ffe870');
+            grad.addColorStop(0.5, '#ffaa30');
+            grad.addColorStop(0.72, '#ff6618');
+            grad.addColorStop(0.9, '#dd3300');
+            grad.addColorStop(1, '#aa2200');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, w, h);
+            for (let i = 0; i < 100; i++) {
+                const sx = Math.random() * w;
+                const sy = Math.random() * h;
+                const sr = Math.random() * 18 + 2;
+                const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr);
+                sg.addColorStop(0, 'rgba(255,220,100,0.55)');
+                sg.addColorStop(0.5, 'rgba(255,150,40,0.25)');
+                sg.addColorStop(1, 'rgba(255,80,10,0)');
+                ctx.fillStyle = sg;
+                ctx.fillRect(sx - sr, sy - sr, sr * 2, sr * 2);
+            }
+        });
+
+        // Earth
+        const earthTex = createCanvasTexture(512, 256, (ctx, w, h) => {
+            const og = ctx.createLinearGradient(0, 0, 0, h);
+            og.addColorStop(0, '#114488');
+            og.addColorStop(0.25, '#2288cc');
+            og.addColorStop(0.5, '#1177bb');
+            og.addColorStop(0.75, '#2288cc');
+            og.addColorStop(1, '#114488');
+            ctx.fillStyle = og;
+            ctx.fillRect(0, 0, w, h);
+            ctx.fillStyle = '#3a8a3a';
+            ctx.beginPath();
+            ctx.ellipse(w * 0.22, h * 0.33, 85, 55, 0.08, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.ellipse(w * 0.28, h * 0.52, 60, 48, -0.15, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.ellipse(w * 0.52, h * 0.38, 75, 52, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.ellipse(w * 0.68, h * 0.48, 45, 58, 0.25, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ccaa55';
+            ctx.beginPath();
+            ctx.ellipse(w * 0.33, h * 0.4, 35, 18, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#f8f8ff';
+            ctx.beginPath();
+            ctx.ellipse(w * 0.5, h * 0.04, 170, 26, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.ellipse(w * 0.5, h * 0.96, 170, 26, 0, 0, Math.PI * 2);
+            ctx.fill();
+            for (let i = 0; i < 90; i++) {
+                ctx.fillStyle = `rgba(255,255,255,${0.02+Math.random()*0.07})`;
+                ctx.beginPath();
+                ctx.ellipse(Math.random() * w, Math.random() * h, Math.random() * 22 + 4, Math.random() * 7 + 1, Math
+                    .random() * Math.PI, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        });
+
+        // Jupiter
+        const jupiterTex = createCanvasTexture(512, 256, (ctx, w, h) => {
+            const bg = ctx.createLinearGradient(0, 0, 0, h);
+            bg.addColorStop(0, '#d4b890');
+            bg.addColorStop(0.14, '#f0dcc0');
+            bg.addColorStop(0.3, '#c49568');
+            bg.addColorStop(0.44, '#e8cfa0');
+            bg.addColorStop(0.54, '#b87a48');
+            bg.addColorStop(0.66, '#f0dcc0');
+            bg.addColorStop(0.8, '#d4a870');
+            bg.addColorStop(0.9, '#c49568');
+            bg.addColorStop(1, '#b08050');
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, w, h);
+            for (let y = 0; y < h; y += 3) {
+                ctx.fillStyle = `rgba(${170+Math.random()*70},${95+Math.random()*85},${35+Math.random()*45},${0.04+Math.random()*0.09})`;
+                ctx.fillRect(0, y, w, 2);
+            }
+            const grsX = w * 0.54;
+            const grsY = h * 0.44;
+            const grsG = ctx.createRadialGradient(grsX, grsY, 0, grsX, grsY, 36);
+            grsG.addColorStop(0, '#e8855d');
+            grsG.addColorStop(0.5, '#d46e4e');
+            grsG.addColorStop(1, 'rgba(200,135,95,0)');
+            ctx.fillStyle = grsG;
+            ctx.beginPath();
+            ctx.ellipse(grsX, grsY, 40, 18, 0.04, 0, Math.PI * 2);
+            ctx.fill();
+        });
+
+        // Saturn
+        const saturnTex = createCanvasTexture(512, 256, (ctx, w, h) => {
+            const bg = ctx.createLinearGradient(0, 0, 0, h);
+            bg.addColorStop(0, '#f5e6c8');
+            bg.addColorStop(0.2, '#eedbb8');
+            bg.addColorStop(0.4, '#f0dfc0');
+            bg.addColorStop(0.55, '#e8d4a8');
+            bg.addColorStop(0.7, '#f2e0c4');
+            bg.addColorStop(0.85, '#e6d0a0');
+            bg.addColorStop(1, '#dcc898');
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, w, h);
+            for (let y = 0; y < h; y += 4) {
+                ctx.fillStyle = `rgba(200,180,150,${0.02+Math.random()*0.05})`;
+                ctx.fillRect(0, y, w, 3);
+            }
+        });
+
+        // Mars
+        const marsTex = createCanvasTexture(256, 128, (ctx, w, h) => {
+            const g = ctx.createLinearGradient(0, 0, 0, h);
+            g.addColorStop(0, '#e8c8a0');
+            g.addColorStop(0.3, '#d4885a');
+            g.addColorStop(0.5, '#cc6644');
+            g.addColorStop(0.7, '#d4885a');
+            g.addColorStop(1, '#c08060');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, w, h);
+            for (let i = 0; i < 120; i++) {
+                ctx.fillStyle = `rgba(${170+Math.random()*70},${55+Math.random()*65},${18+Math.random()*40},0.35)`;
+                ctx.beginPath();
+                ctx.arc(Math.random() * w, Math.random() * h, Math.random() * 7 + 1, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        });
+
+        // Venus
+        const venusTex = createCanvasTexture(256, 128, (ctx, w, h) => {
+            const g = ctx.createLinearGradient(0, 0, 0, h);
+            g.addColorStop(0, '#f5e8c8');
+            g.addColorStop(0.3, '#eedcc0');
+            g.addColorStop(0.5, '#f0e0c8');
+            g.addColorStop(0.7, '#e8d4b0');
+            g.addColorStop(1, '#f2e0c0');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, w, h);
+            for (let i = 0; i < 45; i++) {
+                ctx.fillStyle = `rgba(255,240,210,${0.04+Math.random()*0.08})`;
+                ctx.fillRect(0, Math.random() * h, w, Math.random() * 5 + 1);
+            }
+        });
+
+        // Mercury
+        const mercuryTex = createCanvasTexture(256, 128, (ctx, w, h) => {
+            ctx.fillStyle = '#888899';
+            ctx.fillRect(0, 0, w, h);
+            for (let i = 0; i < 160; i++) {
+                const a = 0.15 + Math.random() * 0.5;
+                ctx.fillStyle = `rgba(${55+Math.random()*45},${55+Math.random()*45},${65+Math.random()*45},${a})`;
+                ctx.beginPath();
+                ctx.arc(Math.random() * w, Math.random() * h, Math.random() * 5 + 0.5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        });
+
+        // Uranus
+        const uranusTex = createCanvasTexture(256, 128, (ctx, w, h) => {
+            const g = ctx.createLinearGradient(0, 0, 0, h);
+            g.addColorStop(0, '#c8e8e8');
+            g.addColorStop(0.5, '#a8d8d8');
+            g.addColorStop(1, '#b8e0e0');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, w, h);
+        });
+
+        // Neptune
+        const neptuneTex = createCanvasTexture(256, 128, (ctx, w, h) => {
+            const g = ctx.createLinearGradient(0, 0, 0, h);
+            g.addColorStop(0, '#3344cc');
+            g.addColorStop(0.4, '#4455dd');
+            g.addColorStop(0.6, '#3344bb');
+            g.addColorStop(1, '#2233aa');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, w, h);
+            for (let i = 0; i < 35; i++) {
+                ctx.fillStyle = `rgba(180,200,255,${0.02+Math.random()*0.05})`;
+                ctx.fillRect(0, Math.random() * h, w, Math.random() * 3 + 1);
+            }
+        });
+
+        // Saturn ring
+        const saturnRingTex = createCanvasTexture(512, 64, (ctx, w, h2) => {
+            const g = ctx.createLinearGradient(0, 0, w, 0);
+            g.addColorStop(0, 'rgba(210,190,150,0.0)');
+            g.addColorStop(0.07, 'rgba(210,190,150,0.55)');
+            g.addColorStop(0.14, 'rgba(230,210,170,0.9)');
+            g.addColorStop(0.2, 'rgba(200,180,140,0.25)');
+            g.addColorStop(0.27, 'rgba(220,200,160,0.95)');
+            g.addColorStop(0.37, 'rgba(240,220,180,0.7)');
+            g.addColorStop(0.44, 'rgba(200,170,130,0.18)');
+            g.addColorStop(0.51, 'rgba(220,195,155,0.85)');
+            g.addColorStop(0.64, 'rgba(210,185,145,0.5)');
+            g.addColorStop(0.77, 'rgba(190,160,120,0.13)');
+            g.addColorStop(0.89, 'rgba(180,150,110,0.04)');
+            g.addColorStop(1, 'rgba(160,130,90,0.0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, w, h2);
+        });
+
+        // ───────────────────────────────────
+        // STARFIELD
+        // ───────────────────────────────────
+        function createStarfield() {
+            const count = 2800;
+            const pos = new Float32Array(count * 3);
+            const col = new Float32Array(count * 3);
+            const siz = new Float32Array(count);
+            for (let i = 0; i < count; i++) {
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(2 * Math.random() - 1);
+                const r = 110 + Math.random() * 170;
+                pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+                pos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+                pos[i * 3 + 2] = r * Math.cos(phi);
+                const t = Math.random();
+                if (t < 0.08) { col[i * 3] = 0.65;
+                    col[i * 3 + 1] = 0.78;
+                    col[i * 3 + 2] = 1.0; } else if (t < 0.16) { col[i * 3] = 1.0;
+                    col[i * 3 + 1] = 0.88;
+                    col[i * 3 + 2] = 0.65; } else { const b = 0.75 + Math.random() * 0.25;
+                    col[i * 3] = b;
+                    col[i * 3 + 1] = b;
+                    col[i * 3 + 2] = b; }
+                siz[i] = Math.random() * 2.2 + 0.25;
+            }
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+            geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+            geo.setAttribute('size', new THREE.BufferAttribute(siz, 1));
+            const mat = new THREE.PointsMaterial({
+                size: 0.22,
+                vertexColors: true,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+                transparent: true,
+                opacity: 0.85,
+                sizeAttenuation: true,
+            });
+            const stars = new THREE.Points(geo, mat);
+            stars.name = 'starfield';
+            scene.add(stars);
+            return stars;
+        }
+        const starfield = createStarfield();
+
+        // Bright twinklers
+        function createBrightStars() {
+            const group = new THREE.Group();
+            group.name = 'brightStars';
+            for (let i = 0; i < 50; i++) {
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(2 * Math.random() - 1);
+                const r = 95 + Math.random() * 140;
+                const x = r * Math.sin(phi) * Math.cos(theta);
+                const y = r * Math.sin(phi) * Math.sin(theta);
+                const z = r * Math.cos(phi);
+                const st = createCanvasTexture(64, 64, (ctx, w2, h2) => {
+                    const g = ctx.createRadialGradient(w2 / 2, h2 / 2, 0, w2 / 2, h2 / 2, w2 / 2);
+                    g.addColorStop(0, 'rgba(255,255,255,0.9)');
+                    g.addColorStop(0.14, 'rgba(255,255,255,0.5)');
+                    g.addColorStop(0.38, 'rgba(200,220,255,0.14)');
+                    g.addColorStop(1, 'rgba(0,0,0,0)');
+                    ctx.fillStyle = g;
+                    ctx.fillRect(0, 0, w2, h2);
+                });
+                const sm = new THREE.SpriteMaterial({
+                    map: st,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false,
+                    transparent: true,
+                    opacity: 0.45 + Math.random() * 0.5,
+                });
+                const sprite = new THREE.Sprite(sm);
+                sprite.position.set(x, y, z);
+                const s = 0.6 + Math.random() * 3;
+                sprite.scale.set(s, s, 1);
+                sprite.userData = { baseOpacity: sm.opacity, phase: Math.random() * Math.PI * 2, speed: 0.4 + Math.random() *
+                        2.2, baseScale: s };
+                group.add(sprite);
+            }
+            scene.add(group);
+            return group;
+        }
+        const brightStars = createBrightStars();
+
+        // ───────────────────────────────────
+        // SUN
+        // ───────────────────────────────────
+        const sunGroup = new THREE.Group();
+        sunGroup.name = 'Sun';
+        scene.add(sunGroup);
+        const sunGeo = new THREE.SphereGeometry(3.5, 64, 64);
+        const sunMat = new THREE.MeshBasicMaterial({ map: sunTex, color: new THREE.Color(1, 1, 0.95) });
+        const sunMesh = new THREE.Mesh(sunGeo, sunMat);
+        sunMesh.name = 'Sun';
+        sunMesh.userData = { isSun: true, planetName: 'Sun', type: 'Star', moons: [] };
+        sunGroup.add(sunMesh);
+
+        const glowGeo1 = new THREE.SphereGeometry(4.2, 48, 48);
+        const glowMat1 = new THREE.ShaderMaterial({
+            uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color('#ff9944') } },
+            vertexShader: `varying vec3 vNormal; void main(){ vNormal=normalize(normalMatrix*normal); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+            fragmentShader: `varying vec3 vNormal; uniform float uTime; uniform vec3 uColor; void main(){ float f=1.0-abs(dot(vNormal,vec3(0,0,1))); f=pow(f,3.5); gl_FragColor=vec4(uColor,f*0.5); }`,
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+        });
+        sunGroup.add(new THREE.Mesh(glowGeo1, glowMat1));
+
+        const glowGeo2 = new THREE.SphereGeometry(5.5, 48, 48);
+        const glowMat2 = new THREE.ShaderMaterial({
+            uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color('#ff7722') } },
+            vertexShader: `varying vec3 vNormal; void main(){ vNormal=normalize(normalMatrix*normal); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+            fragmentShader: `varying vec3 vNormal; uniform float uTime; uniform vec3 uColor; void main(){ float f=1.0-abs(dot(vNormal,vec3(0,0,1))); f=pow(f,5.5); gl_FragColor=vec4(uColor,f*0.22); }`,
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+        });
+        sunGroup.add(new THREE.Mesh(glowGeo2, glowMat2));
+
+        // ───────────────────────────────────
+        // PLANET DATA
+        // ───────────────────────────────────
+        const planetData = [
+            { name: 'Mercury', type: 'Rocky Planet', color: 0x999999, size: 0.42, orbitRadius: 7.5, speed: 4.8,
+                texture: mercuryTex, moons: [], ringData: null, tilt: 0.03 },
+            { name: 'Venus', type: 'Rocky Planet', color: 0xe8d8b0, size: 0.95, orbitRadius: 11.5, speed: 3.2,
+                texture: venusTex, moons: [], ringData: null, tilt: 2.64 },
+            { name: 'Earth', type: 'Rocky Planet (Water)', color: 0x4488cc, size: 1.0, orbitRadius: 16, speed: 2.4,
+                texture: earthTex, moons: [{ name: 'Moon', size: 0.26, orbitR: 1.9, speed: 6.5, color: 0xcccccc }],
+                ringData: null, tilt: 0.41 },
+            { name: 'Mars', type: 'Rocky Planet (Desert)', color: 0xcc6644, size: 0.56, orbitRadius: 20.5, speed: 1.7,
+                texture: marsTex, moons: [{ name: 'Phobos', size: 0.07, orbitR: 1.3, speed: 11, color: 0x888888 },
+                    { name: 'Deimos', size: 0.05, orbitR: 1.8, speed: 7, color: 0x999999 }
+                ], ringData: null, tilt: 0.44 },
+            { name: 'Jupiter', type: 'Gas Giant', color: 0xd4b896, size: 3.0, orbitRadius: 29, speed: 0.85,
+                texture: jupiterTex, moons: [{ name: 'Io', size: 0.28, orbitR: 4.8, speed: 5.8, color: 0xddcc44 },
+                    { name: 'Europa', size: 0.24, orbitR: 6.2, speed: 4.2, color: 0xccddee },
+                    { name: 'Ganymede', size: 0.36, orbitR: 7.8, speed: 3.1, color: 0xbbccdd },
+                    { name: 'Callisto', size: 0.32, orbitR: 9.5, speed: 2.3, color: 0x888899 }
+                ], ringData: null, tilt: 0.05 },
+            { name: 'Saturn', type: 'Gas Giant with Rings', color: 0xf0dfc0, size: 2.5, orbitRadius: 37, speed: 0.6,
+                texture: saturnTex, moons: [{ name: 'Titan', size: 0.38, orbitR: 5.2, speed: 3.0, color: 0xddaa66 },
+                    { name: 'Enceladus', size: 0.16, orbitR: 6.6, speed: 4.8, color: 0xeeeeff },
+                    { name: 'Mimas', size: 0.11, orbitR: 8.0, speed: 3.7, color: 0xcccccc }
+                ], ringData: { innerR: 3.3, outerR: 5.8, texture: saturnRingTex, color: 0xdcc8a0 }, tilt: 0.47 },
+            { name: 'Uranus', type: 'Ice Giant', color: 0xb8e0e0, size: 1.7, orbitRadius: 46, speed: 0.38,
+                texture: uranusTex, moons: [{ name: 'Titania', size: 0.2, orbitR: 3.3, speed: 3.6, color: 0xcccccc },
+                    { name: 'Oberon', size: 0.18, orbitR: 4.5, speed: 2.6, color: 0xbbbbbb }
+                ], ringData: { innerR: 2.1, outerR: 2.7, texture: null, color: 0x8899aa, opacity: 0.3 }, tilt: 1.71 },
+            { name: 'Neptune', type: 'Ice Giant', color: 0x3344cc, size: 1.6, orbitRadius: 52, speed: 0.27,
+                texture: neptuneTex, moons: [{ name: 'Triton', size: 0.26, orbitR: 3.6, speed: 4.2, color: 0xddcccc }],
+                ringData: null, tilt: 0.49 },
+        ];
+
+        // ───────────────────────────────────
+        // CREATE PLANETS
+        // ───────────────────────────────────
+        const allPlanetGroups = [];
+        const allClickableObjects = [];
+        const planetMetaMap = new Map();
+        const labelSprites = [];
+
+        allClickableObjects.push(sunMesh);
+        planetMetaMap.set(sunMesh, { name: 'Sun', type: 'Star', moons: [], group: sunGroup, isSun: true, planetData: null });
+
+        // Label sprite for Sun
+        const sunLabelSprite = createLabelSprite('Sun');
+        sunLabelSprite.position.set(0, 4.5, 0);
+        sunLabelSprite.visible = false;
+        sunGroup.add(sunLabelSprite);
+        labelSprites.push(sunLabelSprite);
+        sunLabelSprite.userData = { linkedObject: sunGroup };
+
+        planetData.forEach((pData) => {
+            const orbitGroup = new THREE.Group();
+            orbitGroup.name = pData.name + '_orbit';
+            orbitGroup.rotation.y = Math.random() * Math.PI * 2;
+            scene.add(orbitGroup);
+
+            const planetContainer = new THREE.Group();
+            planetContainer.position.set(pData.orbitRadius, 0, 0);
+            planetContainer.rotation.z = pData.tilt || 0;
+            orbitGroup.add(planetContainer);
+
+            const planetGeo = new THREE.SphereGeometry(pData.size, 48, 48);
+            const planetMat = new THREE.MeshStandardMaterial({
+                map: pData.texture,
+                roughness: 0.7,
+                metalness: 0.08,
+                color: new THREE.Color(pData.color),
+            });
+            const planetMesh = new THREE.Mesh(planetGeo, planetMat);
+            planetMesh.name = pData.name;
+            planetMesh.castShadow = true;
+            planetMesh.receiveShadow = true;
+            planetMesh.userData = { planetName: pData.name, type: pData.type, moons: pData.moons };
+            planetContainer.add(planetMesh);
+
+            // Label
+            const labelSprite = createLabelSprite(pData.name);
+            labelSprite.position.set(0, pData.size + 0.7, 0);
+            labelSprite.visible = false;
+            planetContainer.add(labelSprite);
+            labelSprites.push(labelSprite);
+            labelSprite.userData = { linkedObject: planetContainer };
+
+            // Rings
+            if (pData.ringData) {
+                const rd = pData.ringData;
+                const ringGeo = new THREE.RingGeometry(rd.innerR, rd.outerR, 128);
+                ringGeo.rotateX(-Math.PI / 2);
+                const ringMat = new THREE.MeshStandardMaterial({
+                    map: rd.texture,
+                    color: new THREE.Color(rd.color),
+                    side: THREE.DoubleSide,
+                    transparent: true,
+                    opacity: rd.opacity || 0.85,
+                    roughness: 0.55,
+                    metalness: 0.04,
+                    depthWrite: true,
+                });
+                const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+                ringMesh.name = pData.name + '_ring';
+                ringMesh.receiveShadow = true;
+                planetContainer.add(ringMesh);
+            }
+
+            const moonOrbitGroups = [];
+            if (pData.moons && pData.moons.length > 0) {
+                pData.moons.forEach((moonData) => {
+                    const mog = new THREE.Group();
+                    mog.rotation.x = (Math.random() - 0.5) * 0.4;
+                    planetContainer.add(mog);
+                    const moonGeo = new THREE.SphereGeometry(moonData.size, 32, 32);
+                    const moonMat = new THREE.MeshStandardMaterial({
+                        color: new THREE.Color(moonData.color),
+                        roughness: 0.75,
+                        metalness: 0.04,
+                    });
+                    const moonMesh = new THREE.Mesh(moonGeo, moonMat);
+                    moonMesh.position.set(moonData.orbitR, 0, 0);
+                    moonMesh.name = moonData.name;
+                    moonMesh.castShadow = true;
+                    moonMesh.userData = { planetName: pData.name, moonName: moonData.name, isMoon: true };
+                    mog.add(moonMesh);
+                    mog.userData = { moonData, moonMesh, orbitSpeed: moonData.speed };
+                    moonOrbitGroups.push(mog);
+                    allClickableObjects.push(moonMesh);
+                    planetMetaMap.set(moonMesh, {
+                        name: moonData.name,
+                        type: 'Moon of ' + pData.name,
+                        moons: [],
+                        group: mog,
+                        isMoon: true,
+                        parentPlanet: pData.name,
+                        planetData: pData,
+                    });
+                });
+            }
+
+            allPlanetGroups.push({
+                orbitGroup,
+                planetContainer,
+                planetMesh,
+                orbitRadius: pData.orbitRadius,
+                orbitSpeed: pData.speed,
+                planetData: pData,
+                moonOrbitGroups,
+            });
+            allClickableObjects.push(planetMesh);
+            planetMetaMap.set(planetMesh, {
+                name: pData.name,
+                type: pData.type,
+                moons: pData.moons,
+                group: planetContainer,
+                isSun: false,
+                planetData: pData,
+            });
+        });
+
+        function createLabelSprite(text) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128;
+            canvas.height = 32;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 14px "Segoe UI", "Inter", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(text, 64, 18);
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.minFilter = THREE.LinearFilter;
+            tex.magFilter = THREE.LinearFilter;
+            tex.colorSpace = THREE.SRGBColorSpace;
+            const mat = new THREE.SpriteMaterial({
+                map: tex,
+                transparent: true,
+                depthTest: false,
+                depthWrite: false,
+                blending: THREE.NormalBlending,
+            });
+            const sprite = new THREE.Sprite(mat);
+            sprite.scale.set(3, 0.75, 1);
+            return sprite;
+        }
+
+        // ───────────────────────────────────
+        // ASTEROID BELT
+        // ───────────────────────────────────
+        function createAsteroidBelt() {
+            const count = 1600;
+            const pos = new Float32Array(count * 3);
+            const innerR = 23;
+            const outerR = 27.5;
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const r = innerR + Math.random() * (outerR - innerR);
+                pos[i * 3] = Math.cos(angle) * r;
+                pos[i * 3 + 1] = (Math.random() - 0.5) * 1.4;
+                pos[i * 3 + 2] = Math.sin(angle) * r;
+            }
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+            const mat = new THREE.PointsMaterial({ color: 0x888899, size: 0.07, depthWrite: true, transparent: true,
+                opacity: 0.55 });
+            const belt = new THREE.Points(geo, mat);
+            belt.name = 'asteroidBelt';
+            scene.add(belt);
+            return belt;
+        }
+        const asteroidBelt = createAsteroidBelt();
+
+        // ───────────────────────────────────
+        // ORBIT LINES
+        // ───────────────────────────────────
+        const orbitLines = [];
+        function createOrbitLine(radius, color = 0x334466, opacity = 0.22) {
+            const segments = 220;
+            const pts = [];
+            for (let i = 0; i <= segments; i++) {
+                const a = (i / segments) * Math.PI * 2;
+                pts.push(new THREE.Vector3(Math.cos(a) * radius, 0, Math.sin(a) * radius));
+            }
+            const geo = new THREE.BufferGeometry().setFromPoints(pts);
+            const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthTest: true,
+            depthWrite: false });
+            const line = new THREE.Line(geo, mat);
+            line.name = 'orbitLine_' + radius;
+            scene.add(line);
+            return line;
+        }
+        planetData.forEach(p => orbitLines.push(createOrbitLine(p.orbitRadius)));
+
+        // ───────────────────────────────────
+        // RAYCASTER
+        // ───────────────────────────────────
+        const raycaster = new THREE.Raycaster();
+        raycaster.params.Points.threshold = 0.4;
+        const mouse = new THREE.Vector2();
+
+        function getIntersections(event) {
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+            return raycaster.intersectObjects(allClickableObjects, false);
+        }
+
+        // ───────────────────────────────────
+        // CAMERA STATE
+        // ───────────────────────────────────
+        const state = {
+            mode: 'overview',
+            focusObject: null,
+            focusMeta: null,
+            lookTarget: new THREE.Vector3(0, 0, 0),
+            camDistance: 54,
+            camTheta: Math.PI * 0.14,
+            camPhi: Math.PI * 0.27,
+            targetLookAt: new THREE.Vector3(0, 0, 0),
+            targetDistance: 54,
+            targetTheta: Math.PI * 0.14,
+            targetPhi: Math.PI * 0.27,
+            transitionProgress: 0,
+            autoRotateSpeed: 0.07,
+            isDragging: false,
+            dragStartTheta: 0,
+            dragStartPhi: 0,
+            dragStartMouseX: 0,
+            dragStartMouseY: 0,
+            zoomedPlanetWorldPos: new THREE.Vector3(),
+        };
+
+        function sphericalToCartesian(r, theta, phi) {
+            return new THREE.Vector3(r * Math.sin(phi) * Math.cos(theta), r * Math.cos(phi), r * Math.sin(phi) * Math.sin(
+                theta));
+        }
+
+        function updateCameraPosition() {
+            const offset = sphericalToCartesian(state.camDistance, state.camTheta, state.camPhi);
+            camera.position.copy(state.lookTarget).add(offset);
+            camera.lookAt(state.lookTarget);
+        }
+
+        function setCameraTargets(lookAt, distance, theta, phi) {
+            state.targetLookAt.copy(lookAt);
+            state.targetDistance = distance;
+            state.targetTheta = theta;
+            state.targetPhi = phi;
+        }
+
+        function zoomToObject(intersectObj) {
+            const meta = planetMetaMap.get(intersectObj);
+            if (!meta) return;
+            state.mode = 'zooming-in';
+            state.focusObject = intersectObj;
+            state.focusMeta = meta;
+            state.transitionProgress = 0;
+            const worldPos = new THREE.Vector3();
+            if (meta.isSun) { worldPos.set(0, 0, 0); } else { intersectObj.getWorldPosition(worldPos); }
+            state.zoomedPlanetWorldPos.copy(worldPos);
+            let objSize = meta.isSun ? 3.5 : (meta.planetData ? meta.planetData.size : 1);
+            const zoomDist = Math.max(objSize * 4.2, 3.2);
+            const currentOffset = camera.position.clone().sub(state.lookTarget);
+            const currentTheta = Math.atan2(currentOffset.z, currentOffset.x);
+            const currentPhi = Math.acos(currentOffset.y / Math.max(currentOffset.length(), 0.01));
+            setCameraTargets(worldPos, zoomDist, currentTheta, Math.max(currentPhi, 0.25));
+            state.targetPhi = Math.max(0.2, Math.min(Math.PI * 0.72, state.targetPhi));
+            updateInfoCard(meta);
+            vignette.classList.add('zoomed');
+            backBtn.classList.add('visible');
+            hintEl.style.opacity = '0';
+            state.autoRotateSpeed = 0.35;
+        }
+
+        function zoomOut() {
+            state.mode = 'zooming-out';
+            state.focusObject = null;
+            state.focusMeta = null;
+            state.transitionProgress = 0;
+            setCameraTargets(new THREE.Vector3(0, 0, 0), 54, state.camTheta, Math.PI * 0.27);
+            state.targetPhi = Math.PI * 0.27;
+            vignette.classList.remove('zoomed');
+            backBtn.classList.remove('visible');
+            hintEl.style.opacity = '1';
+            infoCard.classList.remove('visible');
+            state.autoRotateSpeed = 0.07;
+        }
+
+        function updateInfoCard(meta) {
+            infoName.textContent = meta.name;
+            infoType.textContent = meta.type;
+            let moonsHtml = '';
+            if (meta.moons && meta.moons.length > 0) {
+                moonsHtml = 'Moons: ';
+                meta.moons.forEach(m => { moonsHtml +=
+                        `<span>${typeof m === 'string' ? m : m.name}</span>`; });
+            } else if (meta.isSun) { moonsHtml = '8 Planets orbiting'; } else { moonsHtml = 'No moons'; }
+            infoMoons.innerHTML = moonsHtml;
+            infoCard.classList.add('visible');
+        }
+
+        // ───────────────────────────────────
+        // EVENT HANDLERS
+        // ───────────────────────────────────
+        function onMouseDown(event) {
+            if (event.target.closest('button') || event.target.closest('#control-panel') || event.target.closest(
+                    '#webcam-container')) return;
+            state.isDragging = true;
+            state.dragStartMouseX = event.clientX;
+            state.dragStartMouseY = event.clientY;
+            state.dragStartTheta = state.targetTheta;
+            state.dragStartPhi = state.targetPhi;
+            document.body.classList.add('grabbing');
+        }
+
+        function onMouseMove(event) {
+            if (state.isDragging) {
+                const dx = event.clientX - state.dragStartMouseX;
+                const dy = event.clientY - state.dragStartMouseY;
+                state.targetTheta = state.dragStartTheta - dx * 0.0045;
+                state.targetPhi = state.dragStartPhi + dy * 0.0045;
+                state.targetPhi = Math.max(0.06, Math.min(Math.PI * 0.82, state.targetPhi));
+                return;
+            }
+            const intersections = getIntersections(event);
+            if (intersections.length > 0 && (state.mode === 'overview' || state.mode === 'zoomed')) {
+                const obj = intersections[0].object;
+                if (allClickableObjects.includes(obj) && planetMetaMap.has(obj)) {
+                    document.body.classList.add('pointer-cursor');
+                } else { document.body.classList.remove('pointer-cursor'); }
+            } else { document.body.classList.remove('pointer-cursor'); }
+        }
+
+        function onMouseUp(event) {
+            const wasDragging = state.isDragging;
+            const dragDist = Math.hypot(event.clientX - state.dragStartMouseX, event.clientY - state.dragStartMouseY);
+            state.isDragging = false;
+            document.body.classList.remove('grabbing');
+            if (dragDist < 6 && wasDragging) {
+                const intersections = getIntersections(event);
+                if (intersections.length > 0) {
+                    const obj = intersections[0].object;
+                    if (allClickableObjects.includes(obj) && planetMetaMap.has(obj)) {
+                        if (state.mode === 'overview') { zoomToObject(obj); return; }
+                        if (state.mode === 'zoomed') {
+                            const meta = planetMetaMap.get(obj);
+                            if (meta && meta.isMoon && meta.parentPlanet === state.focusMeta?.name) { updateInfoCard(
+                                meta); return; }
+                            if (meta && !meta.isMoon && meta.name !== state.focusMeta?.name) { zoomToObject(obj);
+                                return; }
+                        }
+                    }
+                }
+                if (state.mode === 'zoomed' && intersections.length === 0) { zoomOut(); }
+            }
+        }
+
+        function onWheel(event) {
+            event.preventDefault();
+            const amt = event.deltaY * 0.04;
+            state.targetDistance = Math.max(1.8, Math.min(120, state.targetDistance + amt));
+        }
+
+        function onResize() {
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        }
+
+        function onKeyDown(event) {
+            if (event.key === 'Escape' && state.mode === 'zoomed') zoomOut();
+            if (event.key === 'r' || event.key === 'R') resetView();
+            if (event.key === 'o' || event.key === 'O') toggleOrbits();
+            if (event.key === 'l' || event.key === 'L') toggleLabels();
+        }
+
+        // Touch events
+        function onTouchStart(event) {
+            if (event.target.closest('button') || event.target.closest('#control-panel') || event.target.closest(
+                    '#webcam-container')) return;
+            if (event.touches.length === 1) {
+                state.isDragging = true;
+                state.dragStartMouseX = event.touches[0].clientX;
+                state.dragStartMouseY = event.touches[0].clientY;
+                state.dragStartTheta = state.targetTheta;
+                state.dragStartPhi = state.targetPhi;
+                document.body.classList.add('grabbing');
+            }
+        }
+
+        function onTouchMove(event) {
+            if (state.isDragging && event.touches.length === 1) {
+                const dx = event.touches[0].clientX - state.dragStartMouseX;
+                const dy = event.touches[0].clientY - state.dragStartMouseY;
+                state.targetTheta = state.dragStartTheta - dx * 0.0045;
+                state.targetPhi = state.dragStartPhi + dy * 0.0045;
+                state.targetPhi = Math.max(0.06, Math.min(Math.PI * 0.82, state.targetPhi));
+            }
+        }
+
+        function onTouchEnd(event) {
+            const wasDragging = state.isDragging;
+            const endX = event.changedTouches[0]?.clientX || state.dragStartMouseX;
+            const endY = event.changedTouches[0]?.clientY || state.dragStartMouseY;
+            const dragDist = Math.hypot(endX - state.dragStartMouseX, endY - state.dragStartMouseY);
+            state.isDragging = false;
+            document.body.classList.remove('grabbing');
+            if (dragDist < 10 && wasDragging) {
+                const fakeEvent = { clientX: endX, clientY: endY };
+                const intersections = getIntersections(fakeEvent);
+                if (intersections.length > 0) {
+                    const obj = intersections[0].object;
+                    if (allClickableObjects.includes(obj) && planetMetaMap.has(obj)) {
+                        if (state.mode === 'overview') { zoomToObject(obj); return; }
+                    }
+                }
+                if (state.mode === 'zoomed' && intersections.length === 0) zoomOut();
+            }
+        }
+
+        window.addEventListener('mousedown', onMouseDown);
+        window.addEventListener('mousemove', onMouseMove);
+        window.addEventListener('mouseup', onMouseUp);
+        window.addEventListener('wheel', onWheel, { passive: false });
+        window.addEventListener('resize', onResize);
+        window.addEventListener('keydown', onKeyDown);
+        window.addEventListener('touchstart', onTouchStart, { passive: false });
+        window.addEventListener('touchmove', onTouchMove, { passive: false });
+        window.addEventListener('touchend', onTouchEnd);
+
+        // ───────────────────────────────────
+        // UI CONTROLS
+        // ───────────────────────────────────
+        backBtn.addEventListener('click', (e) => { e.stopPropagation(); if (state.mode === 'zoomed') zoomOut(); });
+
+        speedSlider.addEventListener('input', () => {
+            globalState.speedMultiplier = parseFloat(speedSlider.value);
+            speedValue.textContent = globalState.speedMultiplier.toFixed(1) + '×';
+        });
+
+        function toggleOrbits() {
+            globalState.showOrbits = !globalState.showOrbits;
+            orbitLines.forEach(l => { l.visible = globalState.showOrbits; });
+            btnOrbits.classList.toggle('active', globalState.showOrbits);
+        }
+
+        function toggleLabels() {
+            globalState.showLabels = !globalState.showLabels;
+            labelSprites.forEach(s => { s.visible = globalState.showLabels; });
+            btnLabels.classList.toggle('active', globalState.showLabels);
+        }
+
+        function resetView() {
+            state.mode = 'overview';
+            state.focusObject = null;
+            state.focusMeta = null;
+            state.transitionProgress = 0;
+            setCameraTargets(new THREE.Vector3(0, 0, 0), 54, Math.PI * 0.14, Math.PI * 0.27);
+            vignette.classList.remove('zoomed');
+            backBtn.classList.remove('visible');
+            hintEl.style.opacity = '1';
+            infoCard.classList.remove('visible');
+            state.autoRotateSpeed = 0.07;
+            state.targetPhi = Math.PI * 0.27;
+            state.targetTheta = Math.PI * 0.14;
+            state.targetDistance = 54;
+        }
+
+        btnOrbits.addEventListener('click', toggleOrbits);
+        btnLabels.addEventListener('click', toggleLabels);
+        btnReset.addEventListener('click', resetView);
+
+        // ───────────────────────────────────
+        // HAND TRACKING (MediaPipe)
+        // ───────────────────────────────────
+        let handsInstance = null;
+        let handCameraUtil = null;
+
+        btnHand.addEventListener('click', async () => {
+            if (globalState.handControlActive) {
+                stopHandTracking();
+            } else {
+                await startHandTracking();
+            }
+        });
+
+        async function startHandTracking() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240,
+                        facingMode: 'user' } });
+                webcamVideo.srcObject = stream;
+                webcamContainer.classList.add('active');
+                handStatus.classList.add('active');
+                globalState.handControlActive = true;
+                btnHand.classList.add('active');
+                btnHand.textContent = '✋ Stop Hand';
+
+                if (typeof Hands === 'undefined') {
+                    console.warn('MediaPipe Hands not loaded yet. Retrying...');
+                    await new Promise(r => setTimeout(r, 800));
+                }
+
+                handsInstance = new Hands({
+                    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4/${file}`
+                });
+                handsInstance.setOptions({
+                    maxNumHands: 1,
+                    modelComplexity: 1,
+                    minDetectionConfidence: 0.7,
+                    minTrackingConfidence: 0.5,
+                });
+                handsInstance.onResults(onHandResults);
+
+                handCameraUtil = new Camera(webcamVideo, {
+                    onFrame: async () => {
+                        if (handsInstance && globalState.handControlActive) {
+                            await handsInstance.send({ image: webcamVideo });
+                        }
+                    },
+                    width: 320,
+                    height: 240,
+                });
+                handCameraUtil.start();
+                hintEl.textContent = '✋ Move hand to rotate | Pinch to zoom';
+
+            } catch (err) {
+                console.error('Hand tracking error:', err);
+                alert('Camera access denied or error. Hand control unavailable. Other controls still work!');
+                stopHandTracking();
+            }
+        }
+
+        function stopHandTracking() {
+            globalState.handControlActive = false;
+            globalState.handData.detected = false;
+            btnHand.classList.remove('active');
+            btnHand.textContent = '✋ Hand Control';
+            webcamContainer.classList.remove('active');
+            handStatus.classList.remove('active');
+            hintEl.textContent = '🖱 Drag to rotate | Scroll zoom | Click planet';
+            if (handCameraUtil) { handCameraUtil.stop();
+                handCameraUtil = null; }
+            if (webcamVideo.srcObject) {
+                webcamVideo.srcObject.getTracks().forEach(t => t.stop());
+                webcamVideo.srcObject = null;
+            }
+            handsInstance = null;
+            const wc = webcamCanvas.getContext('2d');
+            wc.clearRect(0, 0, webcamCanvas.width, webcamCanvas.height);
+        }
+
+        function onHandResults(results) {
+            const wc = webcamCanvas.getContext('2d');
+            wc.clearRect(0, 0, webcamCanvas.width, webcamCanvas.height);
+            webcamCanvas.width = webcamVideo.videoWidth || 320;
+            webcamCanvas.height = webcamVideo.videoHeight || 240;
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const landmarks = results.multiHandLandmarks[0];
+                // Draw landmarks
+                if (typeof drawConnectors !== 'undefined' && typeof HAND_CONNECTIONS !== 'undefined') {
+                    drawConnectors(wc, landmarks, HAND_CONNECTIONS, { color: '#88aaff', lineWidth: 1.5 });
+                }
+                if (typeof drawLandmarks !== 'undefined') {
+                    drawLandmarks(wc, landmarks, { color: '#ffcc55', lineWidth: 0.8, radius: 2.5 });
+                }
+
+                // Extract gestures
+                const wrist = landmarks[0];
+                const thumbTip = landmarks[4];
+                const indexTip = landmarks[8];
+                const middleTip = landmarks[12];
+                const ringTip = landmarks[16];
+                const pinkyTip = landmarks[20];
+                const indexMcp = landmarks[5];
+                const middleMcp = landmarks[9];
+
+                const handX = 1 - wrist.x; // Mirror
+                const handY = wrist.y;
+                const pinchDist = Math.hypot(thumbTip.x - indexTip.x, thumbTip.y - indexTip.y, thumbTip.z - indexTip.z);
+                const normalizedPinch = Math.max(0.01, Math.min(0.5, pinchDist * 1.5));
+
+                // Fist detection: all fingertips close to palm
+                const palmCenterX = (indexMcp.x + middleMcp.x) / 2;
+                const palmCenterY = (indexMcp.y + middleMcp.y) / 2;
+                const avgFingerDist = (
+                    Math.hypot(thumbTip.x - palmCenterX, thumbTip.y - palmCenterY) +
+                    Math.hypot(indexTip.x - palmCenterX, indexTip.y - palmCenterY) +
+                    Math.hypot(middleTip.x - palmCenterX, middleTip.y - palmCenterY) +
+                    Math.hypot(ringTip.x - palmCenterX, ringTip.y - palmCenterY) +
+                    Math.hypot(pinkyTip.x - palmCenterX, pinkyTip.y - palmCenterY)
+                ) / 5;
+                const isFist = avgFingerDist < 0.12;
+                const isPinching = normalizedPinch < 0.06;
+
+                globalState.handData = {
+                    x: handX,
+                    y: handY,
+                    pinchDist: normalizedPinch,
+                    isPinching,
+                    isFist,
+                    detected: true,
+                };
+
+                handStatus.textContent = isFist ? '✊ Fist - Reset view' : isPinching ? '🤏 Pinch - Zoom' :
+                    '👋 Open palm - Rotate';
+            } else {
+                globalState.handData.detected = false;
+                handStatus.textContent = '👋 Show hand to camera';
+            }
+        }
+
+        // ───────────────────────────────────
+        // ANIMATION LOOP
+        // ───────────────────────────────────
+        const clock = new THREE.Clock();
+
+        function animate(timestamp) {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.1);
+            const elapsed = timestamp * 0.001;
+            const spd = globalState.speedMultiplier;
+
+            // Sun glow
+            glowMat1.uniforms.uTime.value = elapsed;
+            glowMat2.uniforms.uTime.value = elapsed;
+            sunMesh.rotation.y += dt * 0.14;
+
+            // Twinkling stars
+            brightStars.children.forEach(sprite => {
+                const ud = sprite.userData;
+                const flicker = 0.55 + 0.45 * Math.sin(elapsed * ud.speed + ud.phase);
+                sprite.material.opacity = ud.baseOpacity * flicker;
+                const s = ud.baseScale * (0.82 + 0.18 * Math.sin(elapsed * ud.speed * 1.6 + ud.phase));
+                sprite.scale.set(s, s, 1);
+            });
+
+            // Orbit planets
+            allPlanetGroups.forEach(pg => {
+                pg.orbitGroup.rotation.y += pg.orbitSpeed * spd * dt;
+                pg.planetMesh.rotation.y += dt * 0.45;
+                pg.moonOrbitGroups.forEach(mog => { mog.rotation.y += mog.userData.orbitSpeed * spd * dt; });
+            });
+
+            // Asteroid belt
+            asteroidBelt.rotation.y += dt * 0.035 * spd;
+
+            // ── Hand control integration ──
+            if (globalState.handControlActive && globalState.handData.detected && !state.isDragging) {
+                const hd = globalState.handData;
+                // Smooth hand data
+                globalState.handSmoothX += (hd.x - globalState.handSmoothX) * 4 * dt;
+                globalState.handSmoothY += (hd.y - globalState.handSmoothY) * 4 * dt;
+                globalState.handSmoothPinch += (hd.pinchDist - globalState.handSmoothPinch) * 4 * dt;
+
+                if (hd.isFist) {
+                    // Fist = reset
+                    if (state.mode === 'zoomed') zoomOut();
+                    state.targetTheta += (Math.PI * 0.14 - state.targetTheta) * 3 * dt;
+                    state.targetPhi += (Math.PI * 0.27 - state.targetPhi) * 3 * dt;
+                    state.targetDistance += (54 - state.targetDistance) * 3 * dt;
+                } else if (hd.isPinching) {
+                    // Pinch = zoom based on hand position + pinch distance
+                    const zoomTarget = 4 + globalState.handSmoothPinch * 100;
+                    state.targetDistance += (zoomTarget - state.targetDistance) * 3 * dt;
+                } else {
+                    // Open palm = rotate
+                    const targetTheta = (globalState.handSmoothX - 0.5) * Math.PI * 1.6;
+                    const targetPhi = Math.PI * 0.15 + globalState.handSmoothY * Math.PI * 0.55;
+                    state.targetTheta += (targetTheta - state.targetTheta) * 2.5 * dt;
+                    state.targetPhi += (targetPhi - state.targetPhi) * 2.5 * dt;
+                    state.targetPhi = Math.max(0.08, Math.min(Math.PI * 0.8, state.targetPhi));
+                    const zoomFromPinch = 4 + globalState.handSmoothPinch * 90;
+                    state.targetDistance += (zoomFromPinch - state.targetDistance) * 2 * dt;
+                }
+                state.targetDistance = Math.max(2.5, Math.min(110, state.targetDistance));
+            }
+
+            // ── Camera transition ──
+            if (state.mode === 'zooming-in' || state.mode === 'zooming-out') {
+                state.transitionProgress += dt * 1.6;
+                if (state.transitionProgress >= 1.0) {
+                    state.transitionProgress = 1.0;
+                    if (state.mode === 'zooming-in') {
+                        state.mode = 'zoomed';
+                        state.camDistance = state.targetDistance;
+                        state.camTheta = state.targetTheta;
+                        state.camPhi = state.targetPhi;
+                        state.lookTarget.copy(state.targetLookAt);
+                    } else {
+                        state.mode = 'overview';
+                        state.camDistance = state.targetDistance;
+                        state.camTheta = state.targetTheta;
+                        state.camPhi = state.targetPhi;
+                        state.lookTarget.copy(state.targetLookAt);
+                        state.focusObject = null;
+                        state.focusMeta = null;
+                    }
+                }
+            }
+
+            const lerpF = 1 - Math.exp(-5.5 * dt);
+            state.lookTarget.lerp(state.targetLookAt, lerpF);
+            state.camDistance += (state.targetDistance - state.camDistance) * lerpF;
+            let dTheta = state.targetTheta - state.camTheta;
+            while (dTheta > Math.PI) dTheta -= Math.PI * 2;
+            while (dTheta < -Math.PI) dTheta += Math.PI * 2;
+            state.camTheta += dTheta * lerpF;
+            state.camPhi += (state.targetPhi - state.camPhi) * lerpF;
+            state.camPhi = Math.max(0.05, Math.min(Math.PI * 0.85, state.camPhi));
+            state.camDistance = Math.max(1.8, Math.min(120, state.camDistance));
+
+            // Auto-rotate
+            if (!state.isDragging && !(globalState.handControlActive && globalState.handData.detected && !globalState
+                    .handData.isFist && !globalState.handData.isPinching)) {
+                if (state.mode === 'overview') state.targetTheta += state.autoRotateSpeed * spd * dt;
+                if (state.mode === 'zoomed') state.targetTheta += state.autoRotateSpeed * 0.5 * spd * dt;
+            }
+
+            // Track zoomed planet
+            if (state.mode === 'zoomed' && state.focusObject && state.focusMeta && !state.focusMeta.isSun) {
+                const wp = new THREE.Vector3();
+                state.focusObject.getWorldPosition(wp);
+                state.zoomedPlanetWorldPos.copy(wp);
+                state.targetLookAt.copy(wp);
+            }
+            if (state.mode === 'zoomed' && state.focusMeta?.isSun) {
+                state.targetLookAt.set(0, 0, 0);
+            }
+
+            updateCameraPosition();
+            renderer.render(scene, camera);
+
+            // Light flicker
+            const flick = 1 + Math.sin(elapsed * 3.5) * 0.025 + Math.sin(elapsed * 6.7) * 0.018;
+            sunLight.intensity = 75 * flick;
+            sunLightWarm.intensity = 28 * flick;
+        }
+
+        // ───────────────────────────────────
+        // INIT
+        // ───────────────────────────────────
+        state.lookTarget.set(0, 0, 0);
+        state.targetLookAt.set(0, 0, 0);
+        updateCameraPosition();
+        requestAnimationFrame(animate);
+
+        // Initial label visibility
+        labelSprites.forEach(s => { s.visible = globalState.showLabels; });
+
+        console.log('%c☀ Solar System Ready %c| %cAll features active',
+            'font-size:1.2em;color:#ffcc44;', '', 'color:#aaccff;');
+        console.log('%c🖱 Mouse: Drag=Rotate | Scroll=Zoom | Click=Focus | Esc=Back',
+            'color:#ccc;');
+        console.log('%c✋ Click "Hand Control" to use webcam gestures',
+            'color:#88bbff;');
+        console.log('%c⌨ Keys: R=Reset O=Orbits L=Labels',
+            'color:#aaa;');
+        console.log('%c🪐 Planets with moons: Earth(1) Mars(2) Jupiter(4) Saturn(3) Uranus(2) Neptune(1)',
+            'color:#aaa;');
+    </script>
+</body>
+</html>
