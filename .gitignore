@@ -1,75 +1,43 @@
-```python
-# Compiled and binary files
+```gitignore
+# Compiled Python files
 *.pyc
 __pycache__/
 
-# Dependencies
-.venv/
+# Virtual environments
 venv/
-node_modules/
-
-# Logs and temp files
-*.log
-*.tmp
-*.swp
-
-# Environment files
+.venv/
 .env
 .env.local
 *.env.*
 
-# Editors
+# Logs
+*.log
+
+# Editor/IDE files
 .vscode/
 .idea/
+*.swp
+*.swo
+*.tmp
 
-# Build artifacts
-dist/
+# Build/dist directories
 build/
+dist/
 target/
-
-# Python specific
-*.pyo
-*.pyd
-*.so
-*.egg-info/
 
 # Coverage reports
 .coverage
 coverage/
 htmlcov/
 
-# IDE and editor files
-*.swp
-*.swo
+# Dependencies
+node_modules/
+.mypy_cache/
+.pytest_cache/
+.npm
+.yarn
+
+# OS generated files
 .DS_Store
 Thumbs.db
-
-# MyPy cache
-.mypy_cache/
-# Pytest cache
-.pytest_cache/
-
-# Compressed files
-*.zip
-*.gz
-*.tar
-*.tgz
-*.bz2
-*.xz
-*.7z
-*.rar
-*.zst
-*.lz4
-*.lzh
-*.cab
-*.arj
-*.rpm
-*.deb
-*.Z
-*.lz
-*.lzo
-*.tar.gz
-*.tar.bz2
-*.tar.xz
-*.tar.zst
 ```
